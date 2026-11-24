@@ -25,7 +25,6 @@ use crate::bitcoind::Bitcoind;
 use crate::encoding::sha256;
 use crate::envelope::{Context, PaymentKeys, open};
 use crate::package::{DecodedPackage, Package, canonical_contract_id};
-use crate::payer::attach_signed_witness;
 use crate::profile::{RecipientSecrets, ValidProfile};
 use crate::proxy::ProxyClient;
 use crate::sp::{
@@ -364,6 +363,7 @@ impl Recipient {
             vec![],
             1,
             None,
+            None,
         )?;
         let dest: ScriptBuf =
             script_buf_from_recipient_id(rcv.recipient_id.clone())?.ok_or_else(|| {
@@ -402,8 +402,8 @@ impl Recipient {
             static_blinding: None,
             nonce: None,
         };
-        // NB: rgb-lib consumes the fascia here, before signing and broadcast (DIVERGENCES.md, D8)
-        let mut transfers = self.adapter.color_psbt_and_consume(&mut psbt, coloring)?;
+        // coloring leaves the RGB state untouched: it's consumed once the sweep is broadcast
+        let (fascia, beneficiaries) = self.adapter.color_psbt(&mut psbt, coloring)?;
         // coloring rebuilt the PSBT (inserting the OP_RETURN): restore the input metadata and
         // recheck the destination after the index shift
         psbt.inputs[0].witness_utxo = Some(prevout.clone());
@@ -440,10 +440,14 @@ impl Recipient {
         let sweep_txid = signed.compute_txid();
 
         // export the full consignment with the signed sweep as terminal witness
-        let [consignment] = transfers.as_mut_slice() else {
+        let transfers = self.adapter.create_consignments_from_fascia(
+            fascia.clone(),
+            beneficiaries,
+            Some(signed.clone()),
+        )?;
+        let [consignment] = transfers.as_slice() else {
             return Err(Error::Construction("expected one consignment".into()));
         };
-        attach_signed_witness(consignment, &signed)?;
         let dir = self.data_dir.join("sweeps").join(sweep_txid.to_string());
         fs::create_dir_all(&dir)?;
         let path = dir.join("consignment.rgb");
@@ -465,6 +469,7 @@ impl Recipient {
             )));
         }
         self.discoveries.get_mut(outpoint).unwrap().state = State::SweepPending(sweep_txid);
+        self.adapter.consume_fascia(fascia, None)?;
         Ok(sweep_txid)
     }
 

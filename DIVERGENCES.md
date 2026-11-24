@@ -109,23 +109,21 @@ v1.0 defines it as the hash of the plaintext consignment and stores it in the cl
 the hash of the whole package JSON (what the envelope encrypts); the recipient checks it after
 decryption. It lets the proxy confirm a guessed package, which is unlikely to matter. See Q4.
 
-### D8. Sweep uses `color_psbt_and_consume` (§11, §14)
+### D8. Sweep export needs an rgb-lib addition (§11, §14)
 
-rgb-lib `next` still lacks both narrow capabilities from §14:
+The consignment is created from the colored PSBT and its signed transaction with
+`create_consignments_from_fascia`, which the PoC's rgb-lib branch `export-signed-consignments` adds
+to `next`. RGB state is consumed only after the sweep is handed over for broadcast, so a sweep that
+fails before that can be retried (covered by the e2e test).
 
-- `color_psbt` rebuilds the PSBT when it inserts the OP_RETURN output, dropping input metadata. The
-  PoC restores `witness_utxo` afterwards and rechecks outputs and indices.
-- There is no public way to export a consignment from a signed PSBT without consuming state. The
-  PoC calls `color_psbt_and_consume` on the adapter wallet *before* signing and broadcasting, then
-  swaps in the signed transaction. If the sweep is never broadcast, the adapter's RGB state is
-  left consumed; the Bitcoin output and the backed-up proof are unaffected.
+`color_psbt` still drops PSBT input metadata when it inserts the OP_RETURN output. The PoC restores
+`witness_utxo` afterwards and rechecks outputs and indices.
 
 ### D9. Terminal witness disclosure (§6.2)
 
-On `next` every consignment bundle carries a full transaction (no txid-only witnesses). The payer
-exports with `create_consignments`, which still holds the unsigned transaction, and replaces it
-with the signed one (same txid) as §6.2 describes. `send_end` then embeds the signed TX itself for
-donations, so only the export-before-broadcast case needs the patch.
+On `next` every consignment bundle carries a full transaction (no txid-only witnesses). The same
+branch makes `create_consignments` embed the signed transaction when it's given the signed PSBT of
+a donation. The payer checks it's there before publishing.
 
 ### D10. Payer funding comes from colored UTXOs
 

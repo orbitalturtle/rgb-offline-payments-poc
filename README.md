@@ -20,7 +20,8 @@ the spec, and why, is in [DIVERGENCES.md](DIVERGENCES.md).
 ## Requirements
 
 - Rust 1.94+, Docker with the compose plugin
-- rgb-lib is pulled from git, pinned to `next` @ `4d87b37`
+- rgb-lib branch `export-signed-consignments` (`next` @ `4d87b37` plus two commits) checked out at
+  `../rgb-lib`
 
 ## Run
 

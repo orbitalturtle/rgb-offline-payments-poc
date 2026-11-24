@@ -225,14 +225,19 @@ impl Payer<'_> {
             .map_err(|e| Error::Construction(e.to_string()))?;
         let txid = tx.compute_txid();
 
-        // export the consignment and disclose the signed witness in its terminal bundle (§6.2)
+        // export the consignment: being a donation, rgb-lib embeds the signed TX in its terminal
+        // bundle (§6.2), which is checked before publishing
         self.wallet.create_consignments(signed.clone())?;
         let path = self
             .wallet
             .get_send_consignment_path(asset_id, &txid.to_string());
-        let mut consignment =
+        let consignment =
             RgbTransfer::load_file(&path).map_err(|e| Error::Construction(e.to_string()))?;
-        attach_signed_witness(&mut consignment, &tx)?;
+        if !consignment.bundles.iter().any(|b| b.tx == tx) {
+            return Err(Error::Construction(
+                "consignment does not carry the signed transaction".into(),
+            ));
+        }
 
         // package, context, keys, single encryption
         let package = Package::new(
@@ -296,22 +301,4 @@ impl Payer<'_> {
             shared: sp.shared,
         })
     }
-}
-
-/// Replace the terminal bundle's witness with the signed transaction (same txid).
-pub fn attach_signed_witness(consignment: &mut RgbTransfer, tx: &Transaction) -> Result<(), Error> {
-    let txid = tx.compute_txid();
-    let mut found = false;
-    for bundle in consignment.bundles.iter_mut() {
-        if bundle.witness_id() == txid {
-            bundle.tx = tx.clone();
-            found = true;
-        }
-    }
-    if !found {
-        return Err(Error::Construction(
-            "consignment has no bundle for the payment txid".into(),
-        ));
-    }
-    Ok(())
 }

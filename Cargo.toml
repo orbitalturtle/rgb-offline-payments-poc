@@ -8,8 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
-# rgb-lib `next`, with bitcoind as indexer
-rgb-lib = { git = "https://github.com/RGB-Tools/rgb-lib", rev = "4d87b372df4bb7544e62a8caea837ef833a3c6d5", default-features = false, features = ["bitcoind"] }
+# rgb-lib `next` plus the export-signed-consignments branch, with bitcoind as indexer
+rgb-lib = { path = "../rgb-lib", default-features = false, features = ["bitcoind"] }
 # BIP352 primitives
 bdk_sp = "0.2.0"
 

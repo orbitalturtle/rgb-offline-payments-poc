@@ -72,15 +72,8 @@ fn funded_payer(dir: &Path, btc: &Bitcoind) -> (Wallet, Online, Keys, String) {
     let (mut w, online, keys) = wallet(dir, "payer");
     btc.send_to_address(&w.get_address().unwrap(), 1.0).unwrap();
     btc.mine(1).unwrap();
-    w.create_utxos(
-        online,
-        true,
-        Some(3),
-        Some(100_000),
-        FEE_RATE,
-        false,
-    )
-    .unwrap();
+    w.create_utxos(online, true, Some(3), Some(100_000), FEE_RATE, false)
+        .unwrap();
     btc.mine(1).unwrap();
     let asset = w
         .issue_asset_nia("POC".into(), "PoC asset".into(), 0, vec![1000])
@@ -124,9 +117,7 @@ fn offline_payment_end_to_end() {
     );
     assert_eq!(record.publications.len(), 2);
     btc.mine(1).unwrap();
-    payer_w
-        .refresh(payer_online, None, vec![], false)
-        .unwrap();
+    payer_w.refresh(payer_online, None, vec![], false).unwrap();
     assert_eq!(
         payer_w.get_asset_balance(asset_id.clone()).unwrap().settled,
         900
@@ -179,6 +170,16 @@ fn offline_payment_end_to_end() {
         (alloc.asset_id.as_str(), alloc.amount),
         (asset_id.as_str(), 100)
     );
+
+    // a sweep failing before its broadcast leaves the RGB state unspent, so it can be retried
+    let mut wrong_online = ordinary_online;
+    wrong_online.id = wrong_online.id.wrapping_add(1);
+    assert!(
+        recipient
+            .sweep(&outpoint, &mut ordinary, wrong_online, 1_000)
+            .is_err()
+    );
+    assert_eq!(recipient.discoveries[&outpoint].state, State::Validated);
 
     // sweep into the ordinary wallet, which broadcasts it
     let sweep_txid = recipient
