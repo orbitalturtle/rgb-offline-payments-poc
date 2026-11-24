@@ -1,8 +1,9 @@
-//! Receive profile (§4.2) and recipient secrets.
+//! Receive profile (§4.2).
 
-use bdk_sp::encoding::SilentPaymentCode;
-use rgb_lib::bitcoin::secp256k1::{PublicKey, Secp256k1, SecretKey, rand::thread_rng};
+use bitcoin_silent_payments::send::SpCode;
+use rgb_lib::bitcoin::secp256k1::PublicKey;
 use rgb_lib::bitcoin::{Network, constants::genesis_block};
+use rgb_lib::wallet::silent_payments::SilentPaymentPubkeys;
 use serde::{Deserialize, Serialize};
 
 use crate::encoding::{hex_exact, is_printable_ascii};
@@ -26,43 +27,17 @@ pub struct Profile {
 pub struct ValidProfile {
     pub profile: Profile,
     pub network: Network,
-    pub scan: PublicKey,
-    pub spend: PublicKey,
+    pub pubkeys: SilentPaymentPubkeys,
 }
 
-/// The recipient's independent scan and spend secrets.
-#[derive(Clone)]
-pub struct RecipientSecrets {
-    pub scan: SecretKey,
-    pub spend: SecretKey,
-}
-
-impl RecipientSecrets {
-    pub fn generate() -> Self {
-        let mut rng = thread_rng();
-        loop {
-            let scan = SecretKey::new(&mut rng);
-            let spend = SecretKey::new(&mut rng);
-            if scan != spend {
-                return Self { scan, spend };
-            }
-        }
-    }
-
-    pub fn profile(&self, network: Network, proxies: Vec<String>, recipient_sats: u64) -> Profile {
-        let secp = Secp256k1::new();
-        let scan = self.scan.public_key(&secp);
-        let spend = self.spend.public_key(&secp);
-        Profile {
-            protocol: PROTOCOL.to_string(),
-            genesis: genesis_block(network).block_hash().to_string(),
-            address: SilentPaymentCode::new_v0(scan, spend, network).to_string(),
-            scan: hex::encode(scan.serialize()),
-            spend: hex::encode(spend.serialize()),
-            proxies,
-            recipient_sats,
-        }
-    }
+/// Encode a version 0 silent payment address.
+fn sp_address(scan: PublicKey, spend: PublicKey, network: Network) -> String {
+    // all the public test networks share an HRP, and the crate's compat layer panics on testnet4
+    let network = match network {
+        Network::Testnet4 => Network::Testnet,
+        n => n,
+    };
+    SpCode::new_v0_v32(scan, spend, network).to_string()
 }
 
 fn network_from_genesis(genesis: &str) -> Option<Network> {
@@ -117,6 +92,25 @@ pub fn check_proxy_url(s: &str) -> Result<url::Url, Error> {
 }
 
 impl Profile {
+    /// The profile of a wallet, given its silent payment keys.
+    pub fn new(
+        pubkeys: SilentPaymentPubkeys,
+        network: Network,
+        proxies: Vec<String>,
+        recipient_sats: u64,
+    ) -> Self {
+        let SilentPaymentPubkeys { scan, spend } = pubkeys;
+        Self {
+            protocol: PROTOCOL.to_string(),
+            genesis: genesis_block(network).block_hash().to_string(),
+            address: sp_address(scan, spend, network),
+            scan: hex::encode(scan.serialize()),
+            spend: hex::encode(spend.serialize()),
+            proxies,
+            recipient_sats,
+        }
+    }
+
     /// Validate every field (§4.2). The caller is responsible for having obtained the profile
     /// through an authenticated channel (§3).
     pub fn validate(&self) -> Result<ValidProfile, Error> {
@@ -143,14 +137,18 @@ impl Profile {
         if self.address != self.address.to_lowercase() {
             return Err(err("address must be lowercase".into()));
         }
-        let code = SilentPaymentCode::try_from(self.address.as_str())
-            .map_err(|e| err(format!("address: {e:?}")))?;
-        if code.version() != 0 || code.scan != scan || code.spend != spend {
+        let code: SpCode = self
+            .address
+            .parse()
+            .map_err(|e| err(format!("address: {e}")))?;
+        if code.version() != 0
+            || code.keys.scan.serialize() != scan.serialize()
+            || code.keys.spend.serialize() != spend.serialize()
+        {
             return Err(err("address does not encode the profile keys".into()));
         }
         // the HRP only distinguishes mainnet / test networks / regtest: the genesis picks the chain
-        let expected_hrp_net = SilentPaymentCode::new_v0(scan, spend, network).to_string();
-        if expected_hrp_net != self.address {
+        if sp_address(scan, spend, network) != self.address {
             return Err(err("address prefix does not match the genesis chain".into()));
         }
         if self.proxies.is_empty() || self.proxies.len() > 2 {
@@ -168,8 +166,7 @@ impl Profile {
         Ok(ValidProfile {
             profile: self.clone(),
             network,
-            scan,
-            spend,
+            pubkeys: SilentPaymentPubkeys { scan, spend },
         })
     }
 
@@ -184,19 +181,29 @@ impl Profile {
 mod tests {
     use super::*;
 
-    fn profile() -> (RecipientSecrets, Profile) {
-        let s = RecipientSecrets::generate();
-        let p = s.profile(
+    use rgb_lib::bitcoin::secp256k1::{Secp256k1, SecretKey, rand::thread_rng};
+
+    fn pubkeys() -> SilentPaymentPubkeys {
+        let secp = Secp256k1::new();
+        let key = || SecretKey::new(&mut thread_rng()).public_key(&secp);
+        SilentPaymentPubkeys {
+            scan: key(),
+            spend: key(),
+        }
+    }
+
+    fn profile() -> Profile {
+        Profile::new(
+            pubkeys(),
             Network::Regtest,
             vec!["http://127.0.0.1:33000/json-rpc".into()],
             20_000,
-        );
-        (s, p)
+        )
     }
 
     #[test]
     fn valid_profile_roundtrip() {
-        let (_, p) = profile();
+        let p = profile();
         let v = p.validate().unwrap();
         assert_eq!(v.network, Network::Regtest);
         assert!(p.address.starts_with("sprt1q"));
@@ -205,8 +212,28 @@ mod tests {
     }
 
     #[test]
+    fn all_networks() {
+        for (network, hrp) in [
+            (Network::Bitcoin, "sp1q"),
+            (Network::Testnet, "tsp1q"),
+            (Network::Testnet4, "tsp1q"),
+            (Network::Signet, "tsp1q"),
+            (Network::Regtest, "sprt1q"),
+        ] {
+            let p = Profile::new(
+                pubkeys(),
+                network,
+                vec!["https://proxy.example.com/json-rpc".into()],
+                20_000,
+            );
+            assert!(p.address.starts_with(hrp));
+            assert_eq!(p.validate().unwrap().network, network);
+        }
+    }
+
+    #[test]
     fn rejects_bad_profiles() {
-        let (_, p) = profile();
+        let p = profile();
         let mut q = p.clone();
         q.recipient_sats = 9_999;
         assert!(q.validate().is_err());

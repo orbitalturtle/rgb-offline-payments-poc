@@ -8,20 +8,23 @@ the spec, and why, is in [DIVERGENCES.md](DIVERGENCES.md).
 
 | Module | Spec | What it does |
 | --- | --- | --- |
-| `profile` | §4 | Receive profile, recipient secrets, strict validation |
-| `sp` | §5, §10.1 | BIP352 derivation and scanning via `bdk_sp`; input restrictions; signature checks; payer input keys from the PSBT |
+| `profile` | §4 | Receive profile, strict validation |
+| `signatures` | §2, §10.2 | Input restrictions and signature checks |
 | `envelope` | §8 | Context `C`, HKDF key schedule (incl. proxy IDs/keys), XChaCha20-Poly1305 envelope |
 | `package` | §7 | Strict package JSON, canonical contract ID, binary consignment container |
 | `proxy` | §9 | Proxy v1.0 client; payer-reserved invoice; upload + read-back gate |
-| `payer` | §6 | Placeholder/real preparation, signing, consignment export, publication, broadcast |
-| `recipient` | §10, §11 | Chain scan, fetch with proxy fallback, validation gates, sweep to an ordinary wallet |
+| `payer` | §6 | Preparation, signing, consignment export, publication, broadcast |
+| `recipient` | §10 | Chain scan, fetch with proxy fallback, validation gates, receive |
 | `bitcoind` | — | Minimal RPC client (recipient chain view, regtest helpers) |
+
+Deriving, finding, receiving and spending the Silent Payments outputs (§5, §6.1, §10, §11) is done by
+rgb-lib.
 
 ## Requirements
 
 - Rust 1.94+, Docker with the compose plugin
-- rgb-lib branch `export-signed-consignments` (`next` @ `4d87b37` plus two commits) checked out at
-  `../rgb-lib`
+- rgb-lib branch `silent-payments` (on top of `export-signed-consignments`) checked out at
+  `../rgb-lib-sp`
 
 ## Run
 
@@ -34,6 +37,6 @@ cargo test --test e2e -- --ignored --nocapture --test-threads=1
 
 The end-to-end test: a payer pays 100 units of a NIA asset to a profile while the recipient is
 offline; the recipient later discovers the output from the chain alone, loses the copy on proxy A,
-recovers from proxy B, validates, and sweeps into an ordinary rgb-lib wallet (settled balance 100).
-A second test checks that a payment whose proof copies are gone stays proof-pending and cannot be
-swept.
+recovers from proxy B, validates, receives, and spends the output directly to pay another offline
+recipient. A second test checks that a payment whose proof copies are gone stays proof-pending and
+nothing is received.

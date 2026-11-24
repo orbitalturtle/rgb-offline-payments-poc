@@ -14,9 +14,6 @@ pub enum Error {
     #[error("decryption failed")]
     Decryption,
 
-    #[error("silent payments: {0}")]
-    SilentPayments(String),
-
     #[error("unsupported input: {0}")]
     UnsupportedInput(String),
 

@@ -14,7 +14,7 @@ pub mod payer;
 pub mod profile;
 pub mod proxy;
 pub mod recipient;
-pub mod sp;
+pub mod signatures;
 
 pub use error::Error;
 

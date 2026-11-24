@@ -4,8 +4,8 @@ The PoC implements [Offline RGB Payments with Silent Payments and RGB Proxy Stor
 (`rgb-offline-proxy/0`) on rgb-lib `next` instead of the pinned baseline. These are the decisions
 that depart from the text, for the spec author to review. Open questions are at the end.
 
-Pinned here: rgb-lib `next` @ `4d87b37` (RGB `0.11.2-rc.2`), RGB proxy protocol `1.0`
-(`rgb-proxy-server` 0.4.0), `bdk_sp` 0.2.0.
+Pinned here: rgb-lib `next` @ `5ccdd14` plus the `silent-payments` branch (RGB `0.11.2-rc.2`), RGB proxy protocol `1.0`
+(`rgb-proxy-server` 0.4.0), `bitcoin-silent-payments` 0.1.0.
 
 ## Why the spec could not be followed as written
 
@@ -109,19 +109,22 @@ v1.0 defines it as the hash of the plaintext consignment and stores it in the cl
 the hash of the whole package JSON (what the envelope encrypts); the recipient checks it after
 decryption. It lets the proxy confirm a guessed package, which is unlikely to matter. See Q4.
 
-### D8. Sweep export needs an rgb-lib addition (§11, §14)
+### D8. Received outputs are spent directly (replaces the §11 sweep)
 
-The consignment is created from the colored PSBT and its signed transaction with
-`create_consignments_from_fascia`, which the PoC's rgb-lib branch `export-signed-consignments` adds
-to `next`. RGB state is consumed only after the sweep is handed over for broadcast, so a sweep that
-fails before that can be retried (covered by the e2e test).
+rgb-lib's `silent-payments` branch finds, receives and spends Silent Payments outputs, so there is
+no separate adapter wallet and no sweep transaction: a received allocation is in the balance of an
+ordinary wallet and any operation can spend it, also along with ordinary allocations. This departs
+from §11, where the adapter MUST keep its allocations and reservations distinct from the ordinary
+wallet's balances. rgb-lib does record which outputs are Silent Payments ones, but reports a single
+balance. See Q6.
 
-`color_psbt` still drops PSBT input metadata when it inserts the OP_RETURN output. The PoC restores
-`witness_utxo` afterwards and rechecks outputs and indices.
+§5 defines the spending key but not how the tweak reaches the signer. rgb-lib carries it in the
+`PSBT_IN_SP_TWEAK` field of BIP376 (draft). It doesn't otherwise follow BIP376, which only allows
+that field in version 2 PSBTs (rgb-lib's are version 0). This is internal to the wallet.
 
 ### D9. Terminal witness disclosure (§6.2)
 
-On `next` every consignment bundle carries a full transaction (no txid-only witnesses). The same
+On `next` every consignment bundle carries a full transaction (no txid-only witnesses). The rgb-lib
 branch makes `create_consignments` embed the signed transaction when it's given the signed PSBT of
 a donation. The payer checks it's there before publishing.
 
@@ -135,21 +138,39 @@ not a protocol change.
 
 §4.2 requires HTTPS. The PoC also accepts `http://` for loopback hosts so it runs on regtest.
 
+### D12. Shared point computed outside libsecp256k1
+
+`bitcoin-silent-payments` wraps libsecp256k1's silent payments module, which derives and scans
+outputs but never exposes the shared point `S` that §8 derives the envelope keys from. rgb-lib
+computes `S` itself with secp256k1 point operations and refuses the result unless the output it
+leads to matches the one libsecp256k1 derived or found.
+
+**To revisit before going beyond the PoC:** decide how to get the per-payment secret.
+libsecp256k1 hides and wipes `S` on purpose (leaking it makes the payment recognizable), yet §8
+derives keys from it and §12 receipts disclose it. The code uses constant-time ECDH for the shared
+point only: summing and tweaking the input keys goes through other secp256k1 functions. Leading candidate: derive the keys from a hash of the point
+returned by libsecp256k1's public ECDH function, so `S` is never handled directly. A separate
+encryption key in the profile would not solve finding the proof. Ask the crate and spec authors to
+review the choice.
+
+### D14. RGB-specific scan and spend key path
+
+§4 allows independently sampled keys or the pinned BIP352 derivation. rgb-lib derives them from the
+wallet's mnemonic as BIP352 does, with the same purpose but RGB's coin type. A Bitcoin-only wallet
+with the same mnemonic then doesn't find the outputs, which it would spend destroying their assets.
+See Q7.
+
 ## Not implemented (PoC scope)
 
 - Payer receipt and BIP374 proof (§12).
 - Reorg detection and retraction (§13); the recipient trusts its own bitcoind and requires ≥1
   confirmation.
 - Crash recovery: the payer persists artifacts and a state marker before publication, but there is
-  no resume logic; recipient state is in memory.
+  no resume logic; the recipient's discoveries are in memory (what it received is in its wallet).
 - RBF (§13).
 - Proof of work above difficulty 24 (refused).
-- Spec order of §10.2 steps 6–7: rgb-lib's `accept_transfer_consignment` validates and accepts in
-  one call, so the amount check (step 7) runs after the state is in the adapter. A mismatch is
-  reported as a validation failure and the allocation never becomes `validated`, but the adapter
-  keeps the accepted state.
-- Preserving other contracts' allocations on the same seal during the sweep (v0 assumes one
-  contract per Silent Payments output, which the adapter tracks per discovery).
+- Use of the package's `blinding` (§10.2): rgb-lib reads the seal from the consignment.
+- Detecting that a received output was spent by another wallet with the same keys.
 
 ## Questions for the spec author
 
@@ -163,3 +184,6 @@ not a protocol change.
   §12 statement already commits to?
 - **Q5.** Version naming: `rgb-offline-proxy/1`, or something that marks the dependency on proxy
   v1.0?
+- **Q6.** Is spending received outputs directly (D8) acceptable, dropping the §11 sweep and the
+  separation of balances when the wallet itself can spend and account for these outputs?
+- **Q7.** Should the profile allow, or require, an RGB-specific key path (D14)?

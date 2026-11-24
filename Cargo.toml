@@ -8,10 +8,10 @@ license = "MIT"
 publish = false
 
 [dependencies]
-# rgb-lib `next` plus the export-signed-consignments branch, with bitcoind as indexer
-rgb-lib = { path = "../rgb-lib", default-features = false, features = ["bitcoind"] }
-# BIP352 primitives
-bdk_sp = "0.2.0"
+# rgb-lib `next` plus the silent-payments branch, with bitcoind as indexer
+rgb-lib = { path = "../rgb-lib-sp", default-features = false, features = ["bitcoind", "silent_payments"] }
+# silent payment address encoding
+bitcoin-silent-payments = { version = "0.1.0", features = ["compat_v32"] }
 
 base64 = "0.22"
 chacha20poly1305 = "0.10"
