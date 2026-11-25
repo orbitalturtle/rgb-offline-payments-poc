@@ -183,7 +183,8 @@ See Q7.
 - Reorg detection and retraction (§13); the recipient trusts its own bitcoind and requires ≥1
   confirmation.
 - Crash recovery: the payer persists artifacts and a state marker before publication, but there is
-  no resume logic; the recipient's discoveries are in memory (what it received is in its wallet).
+  no resume logic; the recipient's discoveries are saved only by the demo programs (what it received is in its
+  wallet).
 - RBF (§13).
 - Proof of work above difficulty 24 (refused).
 - Use of the package's `blinding` (§10.2): rgb-lib reads the seal from the consignment.

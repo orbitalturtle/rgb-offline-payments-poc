@@ -5,6 +5,7 @@
 //! Section numbers in comments (§N) refer to the original spec. Every place where this
 //! implementation departs from it is listed in `DIVERGENCES.md`.
 
+pub mod app;
 pub mod bitcoind;
 pub mod encoding;
 pub mod envelope;

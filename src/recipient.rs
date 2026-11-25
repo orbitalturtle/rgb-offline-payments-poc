@@ -10,6 +10,7 @@ use rgb_lib::bitcoin::{Amount, OutPoint, Witness};
 use rgb_lib::wallet::silent_payments::SilentPayment;
 use rgb_lib::wallet::{Online, Wallet};
 use rgb_lib::{AssetSchema, ConsignmentExt};
+use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::bitcoind::Bitcoind;
@@ -21,7 +22,7 @@ use crate::proxy::ProxyClient;
 use crate::signatures::verify_input_signatures;
 
 /// Recipient-side state of a discovered output (§13).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
     ProofPending(String),
     /// Received by the wallet, which settles and spends it.
@@ -39,7 +40,7 @@ pub struct Discovery {
     pub allocation: Option<Allocation>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Allocation {
     pub asset_id: String,
     pub amount: u64,
