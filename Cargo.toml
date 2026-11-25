@@ -15,6 +15,8 @@ bitcoin-silent-payments = { version = "0.1.0", features = ["compat_v32"] }
 
 base64 = "0.22"
 chacha20poly1305 = "0.10"
+# BIP353 name type and DNSSEC-validating resolver
+bitcoin-payment-instructions = "0.8"
 ed25519-dalek = "2.2"
 hex = "0.4"
 hkdf = "0.12"
@@ -24,6 +26,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 thiserror = "2"
+tokio = { version = "1", features = ["rt", "time"] }
 url = "2.5"
 
 [dev-dependencies]

@@ -9,6 +9,7 @@ pub mod bitcoind;
 pub mod encoding;
 pub mod envelope;
 pub mod error;
+pub mod hrn;
 pub mod package;
 pub mod payer;
 pub mod profile;

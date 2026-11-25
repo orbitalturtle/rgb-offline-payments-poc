@@ -153,6 +153,23 @@ returned by libsecp256k1's public ECDH function, so `S` is never handled directl
 encryption key in the profile would not solve finding the proof. Ask the crate and spec authors to
 review the choice.
 
+### D13. Human-readable names (proposal, not in the spec)
+
+`alice@example.com` resolves as in BIP353 to a BIP321 URI. BIP353 carries a payment address, but a
+payer needs the whole profile, so it goes inline in a custom parameter:
+
+`bitcoin:?rgbop=<base64url, no padding>` with
+`version (1) || chain || recipient_sats (u64 BE) || scan || spend || (url length (u8) || url)*`
+
+- The parameter isn't `req-`, so it can share the single record a name may have with other
+  instructions (e.g. `lno`).
+- The address isn't published as `sp`: an ordinary wallet could pay plain BTC to it.
+- DNSSEC, validated locally, serves as §3's authenticated channel. The domain operator can still
+  replace the profile.
+- Payers may use a cached record, so the recipient keeps honoring replaced profiles (amount and
+  proxies). Rotation can't change the keys.
+- The payer keeps the DNSSEC proof. Including it in the §12 receipt is not implemented.
+
 ### D14. RGB-specific scan and spend key path
 
 §4 allows independently sampled keys or the pinned BIP352 derivation. rgb-lib derives them from the

@@ -178,12 +178,12 @@ impl Profile {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     use rgb_lib::bitcoin::secp256k1::{Secp256k1, SecretKey, rand::thread_rng};
 
-    fn pubkeys() -> SilentPaymentPubkeys {
+    pub(crate) fn pubkeys() -> SilentPaymentPubkeys {
         let secp = Secp256k1::new();
         let key = || SecretKey::new(&mut thread_rng()).public_key(&secp);
         SilentPaymentPubkeys {

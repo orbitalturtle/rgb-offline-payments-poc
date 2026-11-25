@@ -15,6 +15,7 @@ use rgb_lib::{BitcoinNetwork, ContractId, FileContent, RgbTransfer};
 use crate::Error;
 use crate::encoding::sha256;
 use crate::envelope::{Context, PaymentKeys, seal};
+use crate::hrn::{Hrn, Resolver, profile_from_uri};
 use crate::package::Package;
 use crate::profile::Profile;
 use crate::proxy::{ProxyClient, Publication, choose_expiry, publish_one};
@@ -48,6 +49,31 @@ fn now() -> u64 {
 }
 
 impl Payer<'_> {
+    /// Resolve a human-readable name and pay the profile it points to.
+    pub fn pay_name(
+        &mut self,
+        name: &str,
+        resolver: &dyn Resolver,
+        asset_id: &str,
+        amount: u64,
+    ) -> Result<PaymentRecord, Error> {
+        let hrn = Hrn::parse(name)?;
+        let res = resolver.resolve(&hrn)?;
+        let profile = profile_from_uri(&res.uri)?;
+        // keep the evidence of what was resolved. Saved before paying, so that a failure here
+        // can't be mistaken for a failed payment
+        let dir = self
+            .artifacts_dir
+            .join("names")
+            .join(format!("{hrn}-{}", now()));
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join("uri"), &res.uri)?;
+        if let Some(proof) = &res.proof {
+            fs::write(dir.join("dnssec_proof.bin"), proof)?;
+        }
+        self.pay(&profile, asset_id, amount)
+    }
+
     /// Run the whole payer flow: prepare, sign, export, publish on every proxy, broadcast.
     pub fn pay(
         &mut self,

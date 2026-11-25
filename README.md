@@ -13,6 +13,7 @@ the spec, and why, is in [DIVERGENCES.md](DIVERGENCES.md).
 | `envelope` | §8 | Context `C`, HKDF key schedule (incl. proxy IDs/keys), XChaCha20-Poly1305 envelope |
 | `package` | §7 | Strict package JSON, canonical contract ID, binary consignment container |
 | `proxy` | §9 | Proxy v1.0 client; payer-reserved invoice; upload + read-back gate |
+| `hrn` | — | BIP353-style names: profile URI encoding, TXT record, DNSSEC resolver |
 | `payer` | §6 | Preparation, signing, consignment export, publication, broadcast |
 | `recipient` | §10 | Chain scan, fetch with proxy fallback, validation gates, receive |
 | `bitcoind` | — | Minimal RPC client (recipient chain view, regtest helpers) |

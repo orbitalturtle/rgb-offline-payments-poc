@@ -5,6 +5,9 @@ pub enum Error {
     #[error("invalid profile: {0}")]
     InvalidProfile(String),
 
+    #[error("name: {0}")]
+    Hrn(String),
+
     #[error("invalid package: {0}")]
     InvalidPackage(String),
 
