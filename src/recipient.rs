@@ -52,6 +52,9 @@ pub struct Recipient {
     pub wallet: Wallet,
     pub online: Online,
     pub profile: ValidProfile,
+    /// Profiles replaced by `rotate`, still honored: payers may hold an old one, and proofs may
+    /// still be on its proxies.
+    pub previous_profiles: Vec<ValidProfile>,
     pub btc: Bitcoind,
     pub data_dir: PathBuf,
     /// Keyed by outpoint, so rediscovery is idempotent (§13).
@@ -61,6 +64,23 @@ pub struct Recipient {
 }
 
 impl Recipient {
+    /// Replace the published profile, changing proxies or `recipient_sats` but not the keys.
+    pub fn rotate(&mut self, new: ValidProfile) -> Result<(), Error> {
+        if new.network != self.profile.network || new.pubkeys != self.profile.pubkeys {
+            return Err(Error::InvalidProfile(
+                "rotation can't change the chain or keys".into(),
+            ));
+        }
+        let old = std::mem::replace(&mut self.profile, new);
+        self.previous_profiles.push(old);
+        Ok(())
+    }
+
+    /// Every profile a payer may have used, current first.
+    fn profiles(&self) -> impl Iterator<Item = &ValidProfile> {
+        std::iter::once(&self.profile).chain(self.previous_profiles.iter().rev())
+    }
+
     fn ctx(&self, d: &Discovery) -> Result<Context, Error> {
         Context::new(
             &self.profile.profile.genesis,
@@ -118,7 +138,13 @@ impl Recipient {
     ) -> Result<(Vec<u8>, DecodedPackage, String), Error> {
         let ctx = self.ctx(d)?;
         let mut errors = vec![];
-        for url in &self.profile.profile.proxies {
+        let mut urls: Vec<&String> = vec![];
+        for url in self.profiles().flat_map(|p| &p.profile.proxies) {
+            if !urls.contains(&url) {
+                urls.push(url);
+            }
+        }
+        for url in urls {
             let attempt = || -> Result<Option<(Vec<u8>, DecodedPackage)>, Error> {
                 let client = ProxyClient::new(url)?;
                 let Some(got) = client.consignment_get(&keys.transfer_id)? else {
@@ -198,7 +224,10 @@ impl Recipient {
         {
             return Err(fail("package does not match the discovery".into()));
         }
-        if d.value.to_sat() != self.profile.profile.recipient_sats {
+        if !self
+            .profiles()
+            .any(|p| p.profile.recipient_sats == d.value.to_sat())
+        {
             return Err(fail("output value differs from recipient_sats".into()));
         }
 

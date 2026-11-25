@@ -97,11 +97,16 @@ fn recipient(
         wallet,
         online,
         profile: profile.validate().unwrap(),
+        previous_profiles: vec![],
         btc: btc(),
         data_dir: dir.join("recipient"),
         discoveries: Default::default(),
         next_height,
     }
+}
+
+fn rcv_with_other_keys(dir: &Path) -> Profile {
+    profile(&wallet(dir, "other-keys").0)
 }
 
 fn spendable(w: &Wallet, asset_id: &str) -> u64 {
@@ -148,8 +153,16 @@ fn offline_payment_end_to_end() {
     payer_w.refresh(payer_online, None, vec![], false).unwrap();
     assert_eq!(spendable(&payer_w, &asset_id), 900);
 
-    // recipient comes back
+    // recipient comes back, and replaces the profile that was paid
     let mut rcv = recipient(rcv_w, rcv_online, &rcv_profile, dir, start_height);
+    let mut new_profile = rcv_profile.clone();
+    new_profile.recipient_sats = 30_000;
+    new_profile.proxies.truncate(1);
+    rcv.rotate(new_profile.validate().unwrap()).unwrap();
+    assert!(
+        rcv.rotate(rcv_with_other_keys(dir).validate().unwrap())
+            .is_err()
+    );
     let found = rcv.scan().unwrap();
     let outpoint = OutPoint::new(record.txid.parse().unwrap(), record.vout);
     assert_eq!(
